@@ -22,7 +22,7 @@ trashfly 是一个 macOS 菜单栏小应用。废纸篓里的项目越多，Dock
 
 构建生成 `build/trashfly.app` 和 `build/trashfly-<版本>.pkg`。默认使用本地临时签名，安装包未经 Developer ID 签名或 Apple 公证。下载后 macOS 可能会提示无法验证开发者。
 
-发布时，把已验证的安装包复制为 `dist/trashfly.pkg` 并提交，再推送与应用版本一致的标签（如 `v1.0`）。GitHub Actions 会把这个文件附加到对应的 Release。
+发布新版本时，把已验证的安装包复制为 `dist/trashfly.pkg`，运行 `(cd dist && shasum -a 256 trashfly.pkg > SHA256SUMS)`，将两者一起提交到 `main`。GitHub Actions 会校验文件，再按应用版本创建 Release 并上传安装包。
 
 如有 Developer ID 证书，可在构建前设置 `APP_SIGNING_IDENTITY` 和 `INSTALLER_SIGNING_IDENTITY`。设置 `NOTARYTOOL_PROFILE` 后，脚本也会提交公证并附加票据。
 
