@@ -4,8 +4,6 @@ on:
     branches: [main]
     paths:
       - dist/trashfly.dmg
-      - dist/trashfly.pkg
-      - dist/trashfly.pkg.zip
       - dist/SHA256SUMS
 permissions:
   contents: write
@@ -28,17 +26,18 @@ jobs:
             sub("/releases/latest/download/", "/releases/download/" tag "/")
             print
           }' README.md > "$notes"
-          assets=(dist/trashfly.dmg dist/trashfly.pkg dist/trashfly.pkg.zip)
           if gh release view "$tag" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/existing-assets"; then
-            for asset in "${assets[@]}"; do
-              if grep -Fxq "${asset##*/}" "$RUNNER_TEMP/existing-assets"; then
-                gh release download "$tag" --pattern "${asset##*/}" --dir "$RUNNER_TEMP"
-                cmp "$asset" "$RUNNER_TEMP/${asset##*/}"
-              else
-                gh release upload "$tag" "$asset"
+            if ! grep -Fxq trashfly.dmg "$RUNNER_TEMP/existing-assets"; then
+              gh release upload "$tag" dist/trashfly.dmg
+            fi
+            gh release download "$tag" --pattern trashfly.dmg --dir "$RUNNER_TEMP"
+            cmp dist/trashfly.dmg "$RUNNER_TEMP/trashfly.dmg"
+            for legacy in trashfly.pkg trashfly.pkg.zip; do
+              if grep -Fxq "$legacy" "$RUNNER_TEMP/existing-assets"; then
+                gh release delete-asset "$tag" "$legacy" --yes
               fi
             done
             gh release edit "$tag" --notes-file "$notes"
           else
-            gh release create "$tag" "${assets[@]}" --target "$GITHUB_SHA" --title "trashfly $version" --notes-file "$notes"
+            gh release create "$tag" dist/trashfly.dmg --target "$GITHUB_SHA" --title "trashfly $version" --notes-file "$notes"
           fi

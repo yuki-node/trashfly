@@ -27,5 +27,14 @@ hdiutil convert -quiet "$stage/writable.dmg" -format UDZO -o "$stage/trashfly.dm
 echo "read 'icns' (-16455) \"Resources/AppIcon.icns\";" > "$stage/icon.r"
 xcrun Rez "$stage/icon.r" -o "$stage/trashfly.dmg"
 xcrun SetFile -a C "$stage/trashfly.dmg"
+if [[ -n "${APP_SIGNING_IDENTITY:-}" ]]; then
+    codesign --timestamp --sign "$APP_SIGNING_IDENTITY" "$stage/trashfly.dmg"
+fi
+if [[ -n "${NOTARYTOOL_PROFILE:-}" ]]; then
+    : "${APP_SIGNING_IDENTITY:?Set a Developer ID Application signing identity}"
+    xcrun notarytool submit "$stage/trashfly.dmg" --keychain-profile "$NOTARYTOOL_PROFILE" --wait
+    xcrun stapler staple "$stage/trashfly.dmg"
+    xcrun stapler validate "$stage/trashfly.dmg"
+fi
 mv -f "$stage/trashfly.dmg" "build/trashfly-$version.dmg"
 printf '%s\n' "$PWD/build/trashfly-$version.dmg"

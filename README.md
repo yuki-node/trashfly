@@ -28,11 +28,11 @@ trashfly 是一个 macOS 菜单栏小应用。废纸篓里的项目越多，Dock
 ./scripts/build.sh
 ```
 
-构建生成 `build/trashfly.app`、拖拽安装盘 `build/trashfly-<版本>.dmg`、`build/trashfly-<版本>.pkg` 和保留文件图标的 `.pkg.zip`。默认使用本地临时签名，安装包未经 Developer ID 签名或 Apple 公证。下载后 macOS 可能会提示无法验证开发者。
+构建生成 `build/trashfly.app` 和拖拽安装盘 `build/trashfly-<版本>.dmg`。默认使用本地临时签名，安装包未经 Developer ID 签名或 Apple 公证。下载后 macOS 可能会提示无法验证开发者。
 
-发布新版本时，把已验证的 DMG、PKG 和 ZIP 分别复制为 `dist/trashfly.dmg`、`dist/trashfly.pkg` 和 `dist/trashfly.pkg.zip`，运行 `(cd dist && shasum -a 256 trashfly.dmg trashfly.pkg trashfly.pkg.zip > SHA256SUMS)`，一起提交到 `main`。GitHub Actions 会校验文件，再按应用版本创建 Release 并上传安装包。
+发布新版本时，把已验证的 DMG 复制为 `dist/trashfly.dmg`，运行 `(cd dist && shasum -a 256 trashfly.dmg > SHA256SUMS)`，一起提交到 `main`。GitHub Actions 会校验文件，再按应用版本创建 Release 并上传安装包。
 
-如有 Developer ID 证书，可在构建前设置 `APP_SIGNING_IDENTITY` 和 `INSTALLER_SIGNING_IDENTITY`。设置 `NOTARYTOOL_PROFILE` 后，脚本也会为 PKG 提交公证并附加票据。
+如有 Developer ID 证书，可在构建前将 `APP_SIGNING_IDENTITY` 设为 Developer ID Application 签名身份。设置 `NOTARYTOOL_PROFILE` 后，脚本也会为 DMG 提交公证并附加票据。
 
 ## 验证
 
