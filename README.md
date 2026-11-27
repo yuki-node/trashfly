@@ -20,6 +20,10 @@ trashfly 是一个 macOS 菜单栏小应用。废纸篓里的项目越多，Dock
 
 应用定期向 Finder 查询废纸篓的顶层项目总数。启动时，已有的苍蝇直接在桶边活动。运行中每次升档，新增的苍蝇会从 Dock 外侧飞来，绕桶一圈再落下。空篓时没有苍蝇。项目数达到 1、2、4、8、16、32、64、128 时各增加一只，最多八只。清空废纸篓会触发一次飞散动画。Dock 隐藏时动画暂停显示，恢复后继续。
 
+## 卸载
+
+在 Finder 的「应用程序」中将 trashfly 移到废纸篓。如果 Finder 提示应用正在使用，先从菜单栏的小苍蝇选择「退出 trashfly」。启动台由 macOS 刷新。其他位置仍安装的副本可能继续显示。
+
 ## 本地构建
 
 需要 macOS 13 或更新版本，以及 Xcode Command Line Tools。
@@ -28,7 +32,7 @@ trashfly 是一个 macOS 菜单栏小应用。废纸篓里的项目越多，Dock
 ./scripts/build.sh
 ```
 
-构建生成 `build/trashfly.app` 和拖拽安装盘 `build/trashfly-<版本>.dmg`。默认使用本地临时签名，安装包未经 Developer ID 签名或 Apple 公证。下载后 macOS 可能会提示无法验证开发者。
+构建在临时目录生成应用，打包后只保留拖拽安装盘 `build/trashfly-<版本>.dmg`。默认使用本地临时签名，安装包未经 Developer ID 签名或 Apple 公证。下载后 macOS 可能会提示无法验证开发者。
 
 发布新版本时，把已验证的 DMG 复制为 `dist/trashfly.dmg`，运行 `(cd dist && shasum -a 256 trashfly.dmg > SHA256SUMS)`，一起提交到 `main`。GitHub Actions 会校验文件，再按应用版本创建 Release 并上传安装包。
 
@@ -40,6 +44,6 @@ trashfly 是一个 macOS 菜单栏小应用。废纸篓里的项目越多，Dock
 
 ```sh
 mkdir -p build/ModuleCache
-xcrun swiftc -module-cache-path build/ModuleCache Sources/{Dock,Swarm,Trash}.swift Tests/Checks.swift -o build/checks
+xcrun swiftc -module-cache-path build/ModuleCache Sources/{AppRemovalMonitor,Dock,Swarm,Trash}.swift Tests/Checks.swift -o build/checks
 build/checks
 ```

@@ -25,6 +25,4 @@ fi
 codesign --force --options runtime "${app_signing[@]}" --entitlements Resources/trashfly.entitlements "$bundle"
 codesign --verify --strict --all-architectures "$bundle"
 
-ditto "$bundle" build/trashfly.app
-codesign --verify --strict --all-architectures build/trashfly.app
-./scripts/build-dmg.sh
+./scripts/build-dmg.sh "$bundle"

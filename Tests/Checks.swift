@@ -57,7 +57,37 @@ enum Checks {
         }
     }
 
-    static func main() {
+    static func checkBundleRemoval() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+
+        let trash = root.appendingPathComponent(".Trash")
+        assert(AppRemovalMonitor.isInTrash(trash.appendingPathComponent("folder/trashfly.app"), roots: [trash]))
+        assert(!AppRemovalMonitor.isInTrash(root.appendingPathComponent(".Trash-backup/trashfly.app"), roots: [trash]))
+        let original = root.appendingPathComponent("trashfly.app")
+        let renamed = root.appendingPathComponent("renamed.app")
+        try fm.createDirectory(at: original, withIntermediateDirectories: false)
+        var removed = false
+        let monitor = AppRemovalMonitor(bundleURL: original) { removed = true }
+        assert(monitor != nil)
+        try withExtendedLifetime(monitor) {
+            try fm.moveItem(at: original, to: renamed)
+            // Replacing/deleting a different bundle at the old path must not stop this copy.
+            try fm.createDirectory(at: original, withIntermediateDirectories: false)
+            try fm.removeItem(at: original)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+            assert(!removed)
+            try fm.removeItem(at: renamed)
+            let deadline = Date().addingTimeInterval(2)
+            while !removed && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+            assert(removed)
+        }
+    }
+
+    static func main() throws {
+        try checkBundleRemoval()
         for (items, flies) in [(0,0), (1,1), (2,2), (3,2), (4,3), (7,3), (16,5), (127,7), (128,8), (Int.max,8)] {
             precondition(population(for: items) == flies)
         }

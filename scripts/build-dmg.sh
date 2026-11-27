@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-app=build/trashfly.app
+app=${1:?Pass the path to the signed trashfly.app bundle}
 version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
 stage=$(mktemp -d "${TMPDIR:-/tmp}/trashfly-dmg.XXXXXXXX")
 mounted=false

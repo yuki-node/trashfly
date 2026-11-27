@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private var removalMonitor: AppRemovalMonitor?
     private let locator = DockLocator()
     private let dockQueue = DispatchQueue(label: "trashfly.dock", qos: .userInitiated)
     private let finderQueue = DispatchQueue(label: "trashfly.finder", qos: .utility)
@@ -24,6 +25,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var epoch = 0
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let installedAt = Bundle.main.bundleURL
+        removalMonitor = AppRemovalMonitor(bundleURL: installedAt) {
+            NSWorkspace.shared.noteFileSystemChanged(installedAt.deletingLastPathComponent().path)
+            NSApp.terminate(nil)
+        }
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         let icon = NSImage(size: NSSize(width: 19, height: 18), flipped: false) { _ in
             FlyArt.draw(at: CGPoint(x: 9, y: 9), pixel: 1.25, wings: true, facingRight: true, template: true)
