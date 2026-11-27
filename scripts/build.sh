@@ -56,3 +56,4 @@ ditto -c -k --rsrc --sequesterRsrc "$stage/$installer" "$stage/trashfly.pkg.zip"
 mv -f "$stage/$installer" "build/trashfly-$version.pkg"
 mv -f "$stage/trashfly.pkg.zip" "build/trashfly-$version.pkg.zip"
 printf '%s\n' "$PWD/build/trashfly-$version.pkg" "$PWD/build/trashfly-$version.pkg.zip"
+./scripts/build-dmg.sh

@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
     paths:
+      - dist/trashfly.dmg
       - dist/trashfly.pkg
       - dist/trashfly.pkg.zip
       - dist/SHA256SUMS
@@ -22,7 +23,22 @@ jobs:
           version=$(python3 -c 'import plistlib; print(plistlib.load(open("Resources/Info.plist", "rb"))["CFBundleShortVersionString"])')
           (cd dist && sha256sum --check SHA256SUMS)
           notes="$RUNNER_TEMP/trashfly-install.md"
-          awk '/^## 安装$/ { copying = 1; next } /^### 启动与使用$/ { exit } copying' README.md > "$notes"
-          grep -q '仍要打开' "$notes"
-          gh release create "v$version" dist/trashfly.pkg dist/trashfly.pkg.zip --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "trashfly $version" --notes-file "$notes"
+          tag="v$version"
+          awk -v tag="$tag" '/^## 安装$/ { copying = 1; next } /^### 启动与使用$/ { exit } copying {
+            sub("/releases/latest/download/", "/releases/download/" tag "/")
+            print
+          }' README.md > "$notes"
+          assets=(dist/trashfly.dmg dist/trashfly.pkg dist/trashfly.pkg.zip)
+          if gh release view "$tag" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/existing-assets"; then
+            for asset in "${assets[@]}"; do
+              if grep -Fxq "${asset##*/}" "$RUNNER_TEMP/existing-assets"; then
+                gh release download "$tag" --pattern "${asset##*/}" --dir "$RUNNER_TEMP"
+                cmp "$asset" "$RUNNER_TEMP/${asset##*/}"
+              else
+                gh release upload "$tag" "$asset"
+              fi
+            done
+            gh release edit "$tag" --notes-file "$notes"
+          else
+            gh release create "$tag" "${assets[@]}" --target "$GITHUB_SHA" --title "trashfly $version" --notes-file "$notes"
+          fi
