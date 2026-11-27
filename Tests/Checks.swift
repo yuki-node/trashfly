@@ -21,12 +21,29 @@ enum Checks {
             let p = DockPlacement.locate(icon: icon, edge: edge, screens: screens, primaryHeight: 982)!
             assert(p.icon.minY == 50 && p.screen.minX == -1920)
             assert(p.screen.contains(p.overlayFrame))
-            assert(!p.overlayFrame.contains(CGPoint(x: p.icon.midX, y: p.icon.midY)))
+            assert(p.overlayFrame.contains(CGPoint(x: p.icon.midX, y: p.icon.midY)))
+            assert(p.icon.contains(p.visibilityProbe) && !p.overlayFrame.contains(p.visibilityProbe))
+            let middle = p.icon.insetBy(dx: p.icon.width * 0.25, dy: p.icon.height * 0.3)
             for id in 0..<8 {
-                for tick in 0..<240 {
-                    let offset = FlyPath.position(id: id, time: Double(tick) / 24)
-                    assert(p.overlayFrame.contains(FlyPath.point(offset: offset, in: p)))
+                var middleFrames = 0
+                var stillFrames = 0
+                var hasTakenOff = false
+                var previous = FlyPath.pose(id: id, time: -1.0 / 24, in: p)
+                for tick in 0..<960 {
+                    let pose = FlyPath.pose(id: id, time: Double(tick) / 24, in: p)
+                    assert(p.overlayFrame.contains(pose.point))
+                    assert(hypot(pose.point.x - previous.point.x, pose.point.y - previous.point.y) < 18)
+                    if !pose.perched && middle.contains(pose.point) { middleFrames += 1 }
+                    if pose.perched {
+                        assert(pose.point.y > p.icon.midY)
+                        if previous.perched {
+                            assert(previous.point == pose.point)
+                            stillFrames += 1
+                        }
+                    } else if previous.perched { hasTakenOff = true }
+                    previous = pose
                 }
+                assert(middleFrames > 24 && stillFrames >= 24 && hasTakenOff)
             }
         }
         assert(DockPlacement.locate(icon: .zero, edge: .bottom, screens: screens, primaryHeight: 982) == nil)
@@ -44,6 +61,6 @@ enum Checks {
         }
         let open = sprite(wings: true), shut = sprite(wings: false)
         assert(open != shut && open.contains(255) && shut.contains(255))
-        print("Passed sprite rendering, population, Finder event, multi-display placement, click-through probe and flight path checks.")
+        print("Passed sprite rendering, population, Finder event, multi-display placement, visibility probe, center flight, landing and takeoff checks.")
     }
 }

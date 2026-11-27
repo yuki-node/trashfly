@@ -36,7 +36,7 @@ enum FlyArt {
 
 struct FlyPath {
     // Coordinates are tangential to the rim and away from the edge of the screen.
-    static func position(id: Int, time: TimeInterval) -> CGPoint {
+    private static func roamingOffset(id: Int, time: TimeInterval) -> CGPoint {
         let seed = Double(id + 1)
         let t = time * (1.30 + seed * 0.043) + seed * 1.731
         let step = floor(t)
@@ -53,16 +53,56 @@ struct FlyPath {
                        y: from.y + (to.y - from.y) * mix + 1.8 * cos(t * 13 + seed))
     }
 
-    static func point(offset: CGPoint, in p: DockPlacement) -> CGPoint {
+    private static func roamingPoint(offset: CGPoint, in p: DockPlacement) -> CGPoint {
         let center: CGPoint
         switch p.edge {
         case .bottom: center = CGPoint(x: p.icon.midX + offset.x, y: p.icon.maxY - p.icon.height * 0.2 + offset.y)
         case .left: center = CGPoint(x: p.icon.maxX - p.icon.width * 0.2 + offset.y, y: p.icon.midY + offset.x)
         case .right: center = CGPoint(x: p.icon.minX + p.icon.width * 0.2 - offset.y, y: p.icon.midY + offset.x)
         }
+        return center
+    }
+
+    struct Pose {
+        let point: CGPoint
+        let perched: Bool
+    }
+
+    static func pose(id: Int, time: TimeInterval, in p: DockPlacement) -> Pose {
+        let icon = p.icon
+        let seed = Double(id)
+        let cycle = 13.0 + 0.71 * seed
+        let elapsed = time + seed * 4.37
+        let lap = floor(elapsed / cycle)
+        let phase = elapsed - lap * cycle
+        let roam = roamingPoint(offset: roamingOffset(id: id, time: time), in: p)
+
+        // The bin stays upright on side Docks too. Land with the feet on its top rim.
+        let rim = CGPoint(x: icon.midX + icon.width * 0.19 * sin(lap * 2.4 + seed),
+                          y: icon.maxY - icon.height * 0.22 + 4)
+        let angle = phase * (2.7 + 0.07 * seed) + seed
+        let orbit = CGPoint(x: icon.midX + icon.width * 0.23 * cos(angle),
+                            y: icon.midY + icon.height * 0.17 * sin(angle))
+        func glide(from: CGPoint, to: CGPoint, fraction: Double) -> CGPoint {
+            let weight = fraction * fraction * (3 - 2 * fraction)
+            return CGPoint(x: from.x + (to.x - from.x) * weight,
+                           y: from.y + (to.y - from.y) * weight)
+        }
+
+        let takeoff = 5.5 + 0.5 * sin(seed + lap)
+        let point: CGPoint
+        switch phase {
+        case ..<0.8: point = glide(from: roam, to: orbit, fraction: phase / 0.8)
+        case ..<3.2: point = orbit
+        case ..<4.0: point = glide(from: orbit, to: rim, fraction: (phase - 3.2) / 0.8)
+        case ..<takeoff: point = rim
+        case ..<(takeoff + 0.8): point = glide(from: rim, to: roam, fraction: (phase - takeoff) / 0.8)
+        default: point = roam
+        }
         let bounds = p.overlayFrame.insetBy(dx: 7, dy: 6)
-        return CGPoint(x: min(max(center.x, bounds.minX), bounds.maxX),
-                       y: min(max(center.y, bounds.minY), bounds.maxY))
+        let visible = CGPoint(x: min(max(point.x, bounds.minX), bounds.maxX),
+                              y: min(max(point.y, bounds.minY), bounds.maxY))
+        return Pose(point: visible, perched: phase >= 4 && phase < takeoff)
     }
 }
 
@@ -83,11 +123,10 @@ final class FlyView: NSView {
         context.setShouldAntialias(false)
         context.setAlpha(1 - scatter * scatter)
         for id in 0..<number {
-            let offset = FlyPath.position(id: id, time: t)
-            let previous = FlyPath.position(id: id, time: t - 0.06)
-            var point = FlyPath.point(offset: offset, in: p)
-            let last = FlyPath.point(offset: previous, in: p)
-            let facingRight = point.x >= last.x
+            let pose = FlyPath.pose(id: id, time: t, in: p)
+            let last = FlyPath.pose(id: id, time: t - 0.06, in: p)
+            var point = pose.point
+            let facingRight = pose.perched ? id.isMultiple(of: 2) : point.x >= last.point.x
             let angle = (Double(id) * 2.4 + 0.9)
             let tangent = cos(angle) * 95 * scatter
             let away = (46 + 45 * abs(sin(angle))) * scatter
@@ -98,7 +137,8 @@ final class FlyView: NSView {
             }
             point.x -= window.frame.minX
             point.y -= window.frame.minY
-            let wings = Int((now - start) * 16 + Double(id)).isMultiple(of: 2)
+            let flying = !pose.perched || departure != nil
+            let wings = flying && Int((now - start) * 16 + Double(id)).isMultiple(of: 2)
             FlyArt.draw(at: point, pixel: 1, wings: wings, facingRight: facingRight)
         }
     }

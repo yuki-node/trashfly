@@ -18,23 +18,31 @@ struct DockPlacement: Equatable {
         }
         return Self(icon: flip(icon), screen: flip(screen), edge: edge)
     }
-    // Leave the center of the icon outside our window so the AX visibility probe always
-    // sees the underlying desktop, even on systems that hit-test transparent windows.
+
+    // Keep a strip on the screen-edge side of the icon clear for the visibility probe.
+    var visibilityProbe: CGPoint {
+        switch edge {
+        case .bottom: return CGPoint(x: icon.midX, y: icon.minY + icon.height * 0.12)
+        case .left: return CGPoint(x: icon.minX + icon.width * 0.12, y: icon.midY)
+        case .right: return CGPoint(x: icon.maxX - icon.width * 0.12, y: icon.midY)
+        }
+    }
+
     var overlayFrame: CGRect {
         var frame = icon.insetBy(dx: -165, dy: -165)
+        let probe = visibilityProbe
         switch edge {
         case .bottom:
-            let y = ceil(icon.midY) + 1
+            let y = ceil(probe.y) + 1
             frame = CGRect(x: frame.minX, y: y, width: frame.width, height: frame.maxY - y)
         case .left:
-            let x = ceil(icon.midX) + 1
+            let x = ceil(probe.x) + 1
             frame = CGRect(x: x, y: frame.minY, width: frame.maxX - x, height: frame.height)
         case .right:
-            frame.size.width = floor(icon.midX) - 1 - frame.minX
+            frame.size.width = floor(probe.x) - 1 - frame.minX
         }
         return frame.intersection(screen).integral
     }
-
 }
 
 // Confined to a serial queue. The cached AX element is invalidated on Dock restart.
@@ -81,15 +89,6 @@ final class DockLocator {
             return nil
         }
         let icon = CGRect(origin: origin, size: size)
-        // Dock can retain an AX frame while hidden or covered by a full-screen app.
-        // Only test the owner of the element at the icon center.
-        var hit: AXUIElement?
-        let system = AXUIElementCreateSystemWide()
-        AXUIElementSetMessagingTimeout(system, 0.25)
-        guard AXUIElementCopyElementAtPosition(system, Float(icon.midX), Float(icon.midY), &hit) == .success,
-              let hit else { return nil }
-        var owner: pid_t = 0
-        guard AXUIElementGetPid(hit, &owner) == .success, owner == pid else { return nil }
         let orientation = CFPreferencesCopyAppValue("orientation" as CFString, "com.apple.dock" as CFString) as? String
         let edge: DockPlacement.Edge
         switch orientation {
@@ -97,6 +96,18 @@ final class DockLocator {
         case "right": edge = .right
         default: edge = .bottom
         }
-        return DockPlacement.locate(icon: icon, edge: edge, screens: screens, primaryHeight: primaryHeight)
+        guard let placement = DockPlacement.locate(icon: icon, edge: edge, screens: screens,
+                                                   primaryHeight: primaryHeight) else { return nil }
+        let probe = placement.visibilityProbe
+        // Dock can retain an AX frame while hidden or covered by a full-screen app.
+        // Probe outside our own window, even when flies cross the center of the bin.
+        var hit: AXUIElement?
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, 0.25)
+        guard AXUIElementCopyElementAtPosition(system, Float(probe.x), Float(primaryHeight - probe.y), &hit) == .success,
+              let hit else { return nil }
+        var owner: pid_t = 0
+        guard AXUIElementGetPid(hit, &owner) == .success, owner == pid else { return nil }
+        return placement
     }
 }
