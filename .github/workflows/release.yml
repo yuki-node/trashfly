@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - dist/trashfly.pkg
+      - dist/trashfly.pkg.zip
       - dist/SHA256SUMS
 permissions:
   contents: write
@@ -20,7 +21,8 @@ jobs:
         run: |
           version=$(python3 -c 'import plistlib; print(plistlib.load(open("Resources/Info.plist", "rb"))["CFBundleShortVersionString"])')
           (cd dist && sha256sum --check SHA256SUMS)
-          gh release create "v$version" dist/trashfly.pkg --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "trashfly $version" --notes-file - <<'NOTES'
-          下载 trashfly.pkg，双击安装后从「应用程序」打开 trashfly。支持 macOS 13 及以上版本，兼容 Apple 芯片和 Intel Mac。
-          NOTES
+          notes="$RUNNER_TEMP/trashfly-install.md"
+          awk '/^## 安装$/ { copying = 1; next } /^### 启动与使用$/ { exit } copying' README.md > "$notes"
+          grep -q '仍要打开' "$notes"
+          gh release create "v$version" dist/trashfly.pkg dist/trashfly.pkg.zip --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "trashfly $version" --notes-file "$notes"

@@ -35,8 +35,10 @@ pkgbuild --root "$stage/payload" --component-plist "$stage/components.plist" \
     --identifier local.trashfly.companion.pkg --version "$version" --install-location /Applications \
     "$stage/trashfly-component.pkg"
 
-installer="trashfly-$version.pkg"
-productbuild --distribution Installer/Distribution.xml --package-path "$stage" \
+mkdir -p "$stage/art"
+sips -s format png -z 100 100 Resources/AppIcon.icns --out "$stage/art/trashfly.png" >/dev/null
+installer="trashfly.pkg"
+productbuild --distribution Installer/Distribution.xml --resources "$stage/art" --package-path "$stage" \
     ${installer_signing[@]+"${installer_signing[@]}"} "$stage/$installer"
 if [[ -n "${NOTARYTOOL_PROFILE:-}" ]]; then
     xcrun notarytool submit "$stage/$installer" --keychain-profile "$NOTARYTOOL_PROFILE" --wait
@@ -45,5 +47,12 @@ if [[ -n "${NOTARYTOOL_PROFILE:-}" ]]; then
 fi
 ditto "$bundle" build/trashfly.app
 codesign --verify --strict --all-architectures build/trashfly.app
-mv -f "$stage/$installer" "build/$installer"
-printf '%s\n' "$PWD/build/$installer"
+# Finder stores a custom file icon in the resource fork and FinderInfo flags.
+# A macOS ZIP carries both across a plain HTTP download.
+echo "read 'icns' (-16455) \"Resources/AppIcon.icns\";" > "$stage/icon.r"
+xcrun Rez "$stage/icon.r" -o "$stage/$installer"
+xcrun SetFile -a C "$stage/$installer"
+ditto -c -k --rsrc --sequesterRsrc "$stage/$installer" "$stage/trashfly.pkg.zip"
+mv -f "$stage/$installer" "build/trashfly-$version.pkg"
+mv -f "$stage/trashfly.pkg.zip" "build/trashfly-$version.pkg.zip"
+printf '%s\n' "$PWD/build/trashfly-$version.pkg" "$PWD/build/trashfly-$version.pkg.zip"
