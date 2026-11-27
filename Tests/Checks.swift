@@ -3,6 +3,60 @@ import Carbon
 
 @main
 enum Checks {
+    static func checkInteractions(in p: DockPlacement) {
+        let center = CGPoint(x: p.icon.midX, y: p.icon.midY)
+        func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(a.x - b.x, a.y - b.y) }
+        var arrivals = FlyInteractions()
+        arrivals.setCount(0, arriving: false, time: 4)
+        arrivals.setCount(3, arriving: true, time: 10)
+        assert(arrivals.pose(id: 0, time: 10.2, in: p) == nil)
+        let entering = arrivals.pose(id: 0, time: 10.33, in: p)!
+        assert(distance(entering.point, center) > 85)
+        assert(arrivals.pose(id: 1, time: 10.33, in: p) == nil)
+        for id in 0..<3 {
+            assert(p.icon.contains(arrivals.pose(id: id, time: 12.7, in: p)!.point))
+            assert(arrivals.pose(id: id, time: 15, in: p)!.perched)
+        }
+        let resident = arrivals.pose(id: 0, time: 17, in: p)!.point
+        arrivals.setCount(4, arriving: true, time: 17)
+        assert(arrivals.pose(id: 0, time: 17, in: p)!.point == resident)
+        assert(arrivals.pose(id: 3, time: 17, in: p) == nil)
+        arrivals.setCount(1, arriving: true, time: 17.1)
+        assert(arrivals.count == 1)
+
+        var ordinary = FlyInteractions()
+        ordinary.setCount(8, arriving: false, time: 4)
+        let still = ordinary.pose(id: 0, time: 4.4, in: p)!
+        assert(still.perched)
+        let start = CGPoint(x: still.point.x - 3, y: still.point.y)
+        var slow = ordinary
+        slow.sample(pointer: start, fileDrag: false, time: 4.36, in: p)
+        slow.sample(pointer: still.point, fileDrag: false, time: 4.4, in: p)
+        assert(slow.pose(id: 0, time: 4.8, in: p)!.perched)
+
+        for dragging in [false, true] {
+            var disturbed = ordinary
+            let from = dragging ? start : CGPoint(x: still.point.x - 90, y: still.point.y)
+            let end = dragging ? still.point : CGPoint(x: still.point.x + 10, y: still.point.y)
+            disturbed.sample(pointer: from, fileDrag: dragging, time: 4.36, in: p)
+            disturbed.sample(pointer: end, fileDrag: dragging, time: 4.4, in: p)
+            let moved = (0..<8).filter {
+                disturbed.pose(id: $0, time: 4.8, in: p)!.point != ordinary.pose(id: $0, time: 4.8, in: p)!.point
+            }
+            assert((1...2).contains(moved.count))
+            assert(moved.contains(0))
+            for id in moved {
+                let escaping = disturbed.pose(id: id, time: 4.8, in: p)!
+                assert(!escaping.perched && p.overlayFrame.contains(escaping.point))
+            }
+            disturbed.sample(pointer: end, fileDrag: dragging, time: 6.5, in: p)
+            assert(disturbed.pose(id: 0, time: 7, in: p)!.point != ordinary.pose(id: 0, time: 7, in: p)!.point)
+            disturbed.sample(pointer: CGPoint(x: center.x + 350, y: center.y + 200),
+                             fileDrag: false, time: 7.1, in: p)
+            assert(disturbed.pose(id: 0, time: 8.5, in: p)!.point == ordinary.pose(id: 0, time: 8.5, in: p)!.point)
+        }
+    }
+
     static func main() {
         for (items, flies) in [(0,0), (1,1), (2,2), (3,2), (4,3), (7,3), (16,5), (127,7), (128,8), (Int.max,8)] {
             precondition(population(for: items) == flies)
@@ -19,6 +73,7 @@ enum Checks {
         for edge: DockPlacement.Edge in [.left, .right, .bottom] {
             let icon = CGRect(x: -200, y: 878, width: 54, height: 54)
             let p = DockPlacement.locate(icon: icon, edge: edge, screens: screens, primaryHeight: 982)!
+            checkInteractions(in: p)
             assert(p.icon.minY == 50 && p.screen.minX == -1920)
             assert(p.screen.contains(p.overlayFrame))
             assert(p.overlayFrame.contains(CGPoint(x: p.icon.midX, y: p.icon.midY)))
@@ -61,6 +116,6 @@ enum Checks {
         }
         let open = sprite(wings: true), shut = sprite(wings: false)
         assert(open != shut && open.contains(255) && shut.contains(255))
-        print("Passed sprite rendering, population, Finder event, multi-display placement, visibility probe, center flight, landing and takeoff checks.")
+        print("Passed sprite rendering, population, Finder event, multi-display placement, visibility probe, center flight, landing, takeoff, arrivals and pointer interaction checks.")
     }
 }

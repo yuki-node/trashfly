@@ -165,10 +165,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 guard let self else { return }
                 self.finderBusy = false
                 guard revision == self.epoch else { return }
+                let interval: TimeInterval
+                switch result {
+                case .items(let n):
+                    let previousCountKnown: Bool
+                    if case .items = self.reading { previousCountKnown = true } else { previousCountKnown = false }
+                    self.swarm.setPopulation(population(for: n), arriving: previousCountKnown)
+                    interval = n == 0 ? 0.7 : 2.5
+                case .needsPermission, .unavailable:
+                    self.swarm.hide()
+                    interval = result == .needsPermission ? 5 : 2.5
+                }
                 self.reading = result
-                if case .items(let n) = result { self.swarm.setPopulation(population(for: n)) }
-                else { self.swarm.hide() }
-                self.nextCount = ProcessInfo.processInfo.systemUptime + (result == .needsPermission ? 5 : 2.5)
+                self.nextCount = ProcessInfo.processInfo.systemUptime + interval
                 self.updateMenu()
                 self.refresh()
             }
