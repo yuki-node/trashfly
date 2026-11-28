@@ -14,6 +14,8 @@ trap cleanup EXIT
 mkdir "$stage/files" "$stage/mount"
 ditto "$app" "$stage/files/trashfly.app"
 ln -s /Applications "$stage/files/Applications"
+# Finder icon view: trashfly.app on the left, Applications on the right.
+cp Resources/InstallerLayout.dsstore "$stage/files/.DS_Store"
 cp Resources/AppIcon.icns "$stage/files/.VolumeIcon.icns"
 hdiutil create -quiet -volname trashfly -fs HFS+ -format UDRW -srcfolder "$stage/files" "$stage/writable.dmg"
 hdiutil attach -quiet -nobrowse -mountpoint "$stage/mount" "$stage/writable.dmg"

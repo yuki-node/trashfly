@@ -6,7 +6,7 @@ trashfly 是一个 macOS 菜单栏小应用。废纸篓里的项目越多，Dock
 
 适用于 macOS 13 及以上版本，支持 Apple 芯片和 Intel Mac。
 
-[下载安装包](https://github.com/yuki-node/trashfly/releases/latest/download/trashfly.dmg)，双击打开 DMG，把窗口中的 **trashfly** 拖到 **Applications（应用程序）** 即可。
+[下载安装包](https://github.com/yuki-node/trashfly/releases/latest/download/trashfly.dmg)，双击打开 DMG，把左侧的 **trashfly** 拖到右侧的 **Applications（应用程序）** 即可。
 
 ### 启动与使用
 
@@ -14,7 +14,11 @@ trashfly 是一个 macOS 菜单栏小应用。废纸篓里的项目越多，Dock
 
 当前发布版未经 Apple 公证。如果首次打开时 macOS 提示无法验证开发者，请确认下载来源，点「完成」，再到「系统设置 → 隐私与安全性」为 trashfly 选择「仍要打开」。[Apple 官方说明](https://support.apple.com/zh-cn/102445)
 
-首次启动时，在「系统设置 → 隐私与安全性 → 辅助功能」中允许「trashfly」定位 Dock 废纸篓。接着在自动化提示中允许查询 Finder。如果跳过任一步，可以从苍蝇菜单重新打开相应设置。若 macOS 要求重新打开应用，请退出后再次双击。
+每次启动时，trashfly 会检查辅助功能权限。如果尚未授权，点引导窗口里的「打开辅助功能设置」，然后打开 trashfly 的开关。选「稍后」可以暂时收起引导，之后从菜单栏的小苍蝇选择「允许定位废纸篓…」即可再次打开。授权生效后，应用会自动继续。首次查询废纸篓数量时，请允许 trashfly 访问 Finder。若 macOS 要求重新打开应用，请退出后再次双击。
+
+**覆盖安装新版时**，先从菜单栏退出旧版，再把 DMG 中的 trashfly 拖到「应用程序」，选「替换」，从「应用程序」打开新版。当前安装包使用临时签名，换版本后 macOS 可能要求重新授权。
+
+如果「辅助功能」里的 trashfly 已经打开，新版仍提示需要授权，请对照引导窗口里的版本和路径。选中旧的 trashfly，点「−」移除，再点「+」添加当前运行的应用并打开开关。点引导里的「在 Finder 中显示当前应用」可以定位这份副本。
 
 苍蝇会绕着桶口飞，也会掠过桶身，在桶沿收起翅膀歇一会儿。慢慢靠近可以观察它们。快速扫过，或把文件拖向桶口，最近的一两只会让开。鼠标离开后，它们会飞回来。
 
@@ -22,7 +26,9 @@ trashfly 是一个 macOS 菜单栏小应用。废纸篓里的项目越多，Dock
 
 ## 卸载
 
-在 Finder 的「应用程序」中将 trashfly 移到废纸篓。如果 Finder 提示应用正在使用，先从菜单栏的小苍蝇选择「退出 trashfly」。启动台由 macOS 刷新。其他位置仍安装的副本可能继续显示。
+在 Finder 的「应用程序」中将 trashfly 移到废纸篓。如果 Finder 提示它正在运行，请先从菜单栏的小苍蝇选择「退出 trashfly」。
+
+从 Finder 直接移到废纸篓时，运行中的 trashfly 也会尝试清理。如果 macOS 已经注销了应用，或你在删除前已退出，开关可能会保留。此时请前往「系统设置 → 隐私与安全性 → 辅助功能」，选中 trashfly，点列表下方的减号（−）移除。启动台图标由 macOS 刷新。
 
 ## 本地构建
 

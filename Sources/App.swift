@@ -3,6 +3,7 @@ import ApplicationServices
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var removalMonitor: AppRemovalMonitor?
+    private var finishingRemoval = false
     private let locator = DockLocator()
     private let dockQueue = DispatchQueue(label: "trashfly.dock", qos: .userInitiated)
     private let finderQueue = DispatchQueue(label: "trashfly.finder", qos: .utility)
@@ -12,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let access = NSMenuItem()
     private let automation = NSMenuItem()
     private let pause = NSMenuItem()
+    private var accessibilityGuide: NSAlert?
     private var status: NSStatusItem!
     private var clock: Timer?
     private var reading: TrashReading?
@@ -26,9 +28,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let installedAt = Bundle.main.bundleURL
-        removalMonitor = AppRemovalMonitor(bundleURL: installedAt) {
-            NSWorkspace.shared.noteFileSystemChanged(installedAt.deletingLastPathComponent().path)
-            NSApp.terminate(nil)
+        removalMonitor = AppRemovalMonitor(bundleURL: installedAt) { [weak self] reason in
+            self?.finishRemoval(reason)
         }
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         let icon = NSImage(size: NSSize(width: 19, height: 18), flipped: false) { _ in
@@ -43,10 +44,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.autoenablesItems = false
         summary.isEnabled = false
         menu.addItem(summary)
-        add(access, title: "允许定位废纸篓…", action: #selector(openAccessibility))
+        add(access, title: "允许定位废纸篓…", action: #selector(showAccessibilityGuide))
         add(automation, title: "允许查询 Finder…", action: #selector(openAutomation))
         menu.addItem(.separator())
         add(pause, title: "暂停苍蝇", action: #selector(togglePause))
+        menu.addItem(.separator())
         let quit = NSMenuItem(title: "退出 trashfly", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.target = NSApp
         menu.addItem(quit)
@@ -57,11 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),
                                               name: NSApplication.didChangeScreenParametersNotification, object: nil)
         refresh()
-        if !trusted && !UserDefaults.standard.bool(forKey: "offeredAccessibility") {
-            UserDefaults.standard.set(true, forKey: "offeredAccessibility")
-            let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-            _ = AXIsProcessTrustedWithOptions(options)
-        }
+        if !trusted { showAccessibilityGuide() }
     }
 
     private func add(_ item: NSMenuItem, title: String, action: Selector) {
@@ -69,6 +67,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.action = action
         item.target = self
         menu.addItem(item)
+    }
+
+    private func finishRemoval(_ reason: AppRemovalMonitor.Removal) {
+        guard !finishingRemoval else { return }
+        finishingRemoval = true
+        epoch += 1
+        swarm.hide()
+        dismissAccessibilityGuide()
+        if reason == .trashed {
+            resetAccessibility { self.exitAfterRemoval(resetSucceeded: $0) }
+        } else {
+            exitAfterRemoval(resetSucceeded: true)
+        }
+    }
+
+    private func resetAccessibility(completion: @escaping (Bool) -> Void) {
+        guard let id = Bundle.main.bundleIdentifier, !id.isEmpty else { completion(false); return }
+        // An upgrade or another installed copy can still need the shared grant.
+        let candidates = [Bundle.main.bundleURL] + NSWorkspace.shared.urlsForApplications(withBundleIdentifier: id)
+        if candidates.contains(where: { url in
+            guard let values = try? url.resourceValues(forKeys: [.volumeIsReadOnlyKey, .isDirectoryKey]),
+                  values.isDirectory == true, values.volumeIsReadOnly != true,
+                  !AppRemovalMonitor.isInTrash(url, roots: AppRemovalMonitor.trashRoots(for: url)) else { return false }
+            return Bundle(url: url)?.bundleIdentifier == id
+        }) { completion(true); return }
+
+        let reset = Process()
+        reset.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+        reset.arguments = ["reset", "Accessibility", id]
+        reset.terminationHandler = { process in
+            DispatchQueue.main.async { completion(process.terminationStatus == 0) }
+        }
+        do { try reset.run() } catch { completion(false) }
+    }
+
+    private func exitAfterRemoval(resetSucceeded: Bool) {
+        NSWorkspace.shared.noteFileSystemChanged(Bundle.main.bundleURL.deletingLastPathComponent().path)
+        if !resetSucceeded {
+            let alert = NSAlert()
+            alert.messageText = "trashfly 已移到废纸篓"
+            alert.informativeText = "系统未能自动清理辅助功能记录。如果列表中仍有 trashfly，请在「系统设置 → 隐私与安全性 → 辅助功能」中选中它，点减号移除。"
+            alert.addButton(withTitle: "完成")
+            NSApp.activate(ignoringOtherApps: true)
+            alert.runModal()
+        }
+        NSApp.terminate(nil)
     }
 
     func menuWillOpen(_ menu: NSMenu) { nextTrust = 0; refresh() }
@@ -93,8 +137,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pause.title = paused ? "继续飞行" : "暂停苍蝇"
     }
 
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showAccessibilityGuide()
+        return false
+    }
+
+    @objc private func showAccessibilityGuide() {
+        guard !finishingRemoval, !AXIsProcessTrusted() else { return }
+        if accessibilityGuide == nil {
+            let guide = NSAlert()
+            guide.messageText = "允许 trashfly 定位废纸篓"
+            let bundle = Bundle.main
+            let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+            guide.informativeText = """
+            在「辅助功能」中打开 trashfly 的开关，用来定位 Dock 上的废纸篓。
+
+            如果重装后开关已打开，这里仍提示需要授权，请选中旧的 trashfly，点「−」移除，再点「+」添加下面这份应用并打开开关。如果从安装盘启动，请先退出，从「应用程序」重新打开。
+
+            当前运行的是 trashfly \(version)
+            \(bundle.bundleURL.path)
+            """
+            let settingsButton = guide.addButton(withTitle: "打开辅助功能设置")
+            settingsButton.target = self
+            settingsButton.action = #selector(openAccessibility)
+            let reveal = guide.addButton(withTitle: "在 Finder 中显示当前应用")
+            reveal.target = self
+            reveal.action = #selector(revealRunningApp)
+            let later = guide.addButton(withTitle: "稍后")
+            later.target = self
+            later.action = #selector(dismissAccessibilityGuide)
+            later.keyEquivalent = "\u{1b}"
+            accessibilityGuide = guide
+            guide.layout()
+            guide.window.center()
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        accessibilityGuide?.window.makeKeyAndOrderFront(nil)
+    }
+
+    @objc private func dismissAccessibilityGuide() {
+        accessibilityGuide?.window.orderOut(nil)
+        accessibilityGuide = nil
+    }
+
+    @objc private func revealRunningApp() {
+        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+    }
+
     @objc private func openAccessibility() {
-        _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+        guard !AXIsProcessTrusted() else { return }
+        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(options)
         settings("Privacy_Accessibility")
     }
 
@@ -127,11 +220,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func refresh() {
+        guard !finishingRemoval else { return }
         let now = ProcessInfo.processInfo.systemUptime
         if now >= nextTrust {
             let current = AXIsProcessTrusted()
             if current != trusted {
                 trusted = current
+                if current { dismissAccessibilityGuide() }
                 epoch += 1
                 swarm.hide()
                 reading = nil

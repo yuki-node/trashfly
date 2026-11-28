@@ -69,8 +69,8 @@ enum Checks {
         let original = root.appendingPathComponent("trashfly.app")
         let renamed = root.appendingPathComponent("renamed.app")
         try fm.createDirectory(at: original, withIntermediateDirectories: false)
-        var removed = false
-        let monitor = AppRemovalMonitor(bundleURL: original) { removed = true }
+        var removal: AppRemovalMonitor.Removal?
+        let monitor = AppRemovalMonitor(bundleURL: original) { removal = $0 }
         assert(monitor != nil)
         try withExtendedLifetime(monitor) {
             try fm.moveItem(at: original, to: renamed)
@@ -78,11 +78,11 @@ enum Checks {
             try fm.createDirectory(at: original, withIntermediateDirectories: false)
             try fm.removeItem(at: original)
             RunLoop.main.run(until: Date().addingTimeInterval(0.15))
-            assert(!removed)
+            assert(removal == nil)
             try fm.removeItem(at: renamed)
             let deadline = Date().addingTimeInterval(2)
-            while !removed && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
-            assert(removed)
+            while removal == nil && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+            assert(removal == .disappeared)
         }
     }
 
