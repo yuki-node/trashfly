@@ -2,8 +2,6 @@
 
 trashfly 是一个 macOS 菜单栏小应用。废纸篓里的项目越多，Dock 桶口附近飞舞的像素苍蝇就越多。
 
-[![Buy me a coffee，点击查看微信收款码](media/support/buy-me-a-coffee.svg)](media/support/wechat-pay.jpg)
-
 ## 安装
 
 适用于 macOS 13 及以上版本，支持 Apple 芯片和 Intel Mac。
@@ -55,3 +53,5 @@ mkdir -p build/ModuleCache
 xcrun swiftc -module-cache-path build/ModuleCache Sources/{AppRemovalMonitor,Dock,Swarm,Trash}.swift Tests/Checks.swift -o build/checks
 build/checks
 ```
+
+[![Buy me a coffee，点击查看微信收款码](media/support/buy-me-a-coffee.svg)](media/support/wechat-pay.jpg)
