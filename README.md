@@ -54,4 +54,6 @@ xcrun swiftc -module-cache-path build/ModuleCache Sources/{AppRemovalMonitor,Doc
 build/checks
 ```
 
+## 支持项目
+
 [![Buy me a coffee，点击查看微信收款码](media/support/buy-me-a-coffee.svg)](media/support/wechat-pay.jpg)
